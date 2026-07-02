@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supershipperja — Package Tracker</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f8f8f6; --surface: #ffffff; --surface2: #f3f2ef;
+    --border: rgba(0,0,0,0.1); --border2: rgba(0,0,0,0.18);
+    --text: #1a1a18; --text2: #5f5e5a; --text3: #9a9891;
+    --blue: #185FA5; --blue-light: #E6F1FB; --blue-mid: #B5D4F4; --blue-dark: #0C447C;
+    --green: #3B6D11; --green-light: #EAF3DE;
+    --amber: #854F0B; --amber-light: #FAEEDA;
+    --red: #A32D2D; --red-light: #FCEBEB;
+    --radius: 8px; --radius-lg: 12px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5; min-height: 100vh; }
+
+  /* Auth */
+  .auth-screen { display: none; min-height: 100vh; align-items: center; justify-content: center; background: var(--bg); padding: 1.5rem; }
+  .auth-screen.active { display: flex; }
+  .auth-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 2.25rem 2rem; width: 100%; max-width: 400px; }
+  .auth-logo { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 1.75rem; }
+  .auth-logo i { font-size: 24px; color: var(--blue); }
+  .auth-heading { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .auth-sub { font-size: 14px; color: var(--text2); margin-bottom: 1.5rem; }
+  .auth-error { background: var(--red-light); color: var(--red); font-size: 13px; padding: 9px 12px; border-radius: var(--radius); margin-bottom: 1rem; display: none; border: 0.5px solid #F09595; }
+  .auth-error.visible { display: block; }
+  .auth-success { background: var(--green-light); color: var(--green); font-size: 13px; padding: 9px 12px; border-radius: var(--radius); margin-bottom: 1rem; display: none; border: 0.5px solid #a3c87a; }
+  .auth-success.visible { display: block; }
+  .form-row { margin-bottom: 1rem; }
+  .form-label { display: block; font-size: 13px; color: var(--text2); margin-bottom: 5px; font-weight: 500; }
+  .form-input { width: 100%; padding: 9px 12px; font-size: 14px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface); color: var(--text); outline: none; }
+  .form-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+  .input-wrap { position: relative; }
+  .input-wrap .form-input { padding-right: 36px; }
+  .eye-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text3); font-size: 17px; padding: 0; }
+  .auth-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
+  .remember { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); cursor: pointer; }
+  .remember input { width: 14px; height: 14px; accent-color: var(--blue); }
+  .forgot { font-size: 13px; color: var(--blue); background: none; border: none; cursor: pointer; padding: 0; }
+  .btn-full { width: 100%; padding: 10px; font-size: 14px; font-weight: 600; background: var(--blue); color: #fff; border: none; border-radius: var(--radius); cursor: pointer; }
+  .btn-full:hover { background: var(--blue-dark); }
+  .btn-full:disabled { opacity: 0.6; cursor: not-allowed; }
+  .auth-switch { text-align: center; font-size: 13px; color: var(--text2); margin-top: 1.25rem; }
+  .auth-switch button { background: none; border: none; color: var(--blue); cursor: pointer; font-size: 13px; font-weight: 500; padding: 0; }
+
+  /* Main app */
+  .app { max-width: 900px; margin: 0 auto; padding: 1.5rem; display: none; }
+  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 1.5rem; }
+  .logo { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .logo i { font-size: 22px; color: var(--blue); }
+  .search-wrap { flex: 1; position: relative; }
+  .search-wrap i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text3); font-size: 16px; pointer-events: none; }
+  .search-wrap input { width: 100%; padding: 8px 12px 8px 34px; font-size: 14px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface); color: var(--text); outline: none; }
+  .search-wrap input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+  .btn-add { display: flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 13px; font-weight: 500; background: var(--blue); color: #fff; border: none; border-radius: var(--radius); cursor: pointer; white-space: nowrap; }
+  .btn-add:hover { background: var(--blue-dark); }
+  .btn-export { display: flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 13px; font-weight: 500; background: var(--surface); color: var(--text2); border: 0.5px solid var(--border2); border-radius: var(--radius); cursor: pointer; white-space: nowrap; }
+  .btn-export:hover { background: var(--surface2); }
+  .user-chip { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--blue-light); color: var(--blue-dark); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+  .user-name { font-size: 13px; color: var(--text2); }
+  .logout-btn { background: none; border: 0.5px solid var(--border2); color: var(--text2); font-size: 12px; padding: 5px 10px; border-radius: var(--radius); cursor: pointer; }
+  .logout-btn:hover { background: var(--surface2); }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1.5rem; }
+  .stat { background: var(--surface2); border-radius: var(--radius); padding: 0.9rem 1rem; }
+  .stat-label { font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+  .stat-value { font-size: 24px; font-weight: 600; }
+  .stat-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  /* Filters */
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+  .section-title { font-size: 14px; font-weight: 500; }
+  .filters { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pill { font-size: 12px; padding: 4px 11px; border-radius: 99px; border: 0.5px solid var(--border2); background: transparent; color: var(--text2); cursor: pointer; }
+  .pill.active { background: var(--blue-light); border-color: #378ADD; color: var(--blue-dark); font-weight: 500; }
+  .pill:hover:not(.active) { background: var(--surface2); }
+
+  /* Cards */
+  .shipments { display: flex; flex-direction: column; gap: 8px; }
+  .ship-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 0.9rem 1.1rem; cursor: pointer; transition: border-color 0.12s; }
+  .ship-card:hover { border-color: var(--border2); }
+  .ship-card.selected { border: 1.5px solid var(--blue); }
+  .ship-row { display: flex; align-items: center; gap: 12px; }
+  .ship-icon { width: 38px; height: 38px; border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; }
+  .ship-icon.in-transit { background: var(--blue-light); color: var(--blue); }
+  .ship-icon.delivered { background: var(--green-light); color: var(--green); }
+  .ship-icon.pending { background: var(--amber-light); color: var(--amber); }
+  .ship-icon.delayed { background: var(--red-light); color: var(--red); }
+  .ship-meta { flex: 1; min-width: 0; }
+  .ship-name { font-size: 14px; font-weight: 500; }
+  .ship-sub { font-size: 12px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mono { font-family: 'SF Mono','Fira Code',monospace; font-size: 11px; }
+  .ship-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .badge { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 99px; }
+  .badge.in-transit { background: var(--blue-light); color: var(--blue-dark); }
+  .badge.delivered { background: var(--green-light); color: var(--green); }
+  .badge.pending { background: var(--amber-light); color: var(--amber); }
+  .badge.delayed { background: var(--red-light); color: var(--red); }
+  .ship-eta { font-size: 11px; color: var(--text3); }
+  .empty { text-align: center; padding: 2.5rem 1rem; color: var(--text3); font-size: 14px; }
+  .empty i { font-size: 36px; display: block; margin-bottom: 10px; }
+
+  /* Detail */
+  .detail-panel { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-top: 10px; }
+  .detail-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; padding-bottom: 0.85rem; border-bottom: 0.5px solid var(--border); }
+  .detail-name { font-size: 16px; font-weight: 600; }
+  .detail-tracking { font-family: 'SF Mono','Fira Code',monospace; font-size: 12px; color: var(--text3); margin-top: 3px; }
+  .close-btn { background: none; border: none; cursor: pointer; color: var(--text3); font-size: 20px; line-height: 1; }
+  .close-btn:hover { color: var(--text); }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 1rem; }
+  .info-cell { background: var(--surface2); border-radius: var(--radius); padding: 0.65rem 0.85rem; }
+  .info-label { font-size: 11px; color: var(--text3); }
+  .info-value { font-size: 13px; font-weight: 500; margin-top: 2px; }
+  .tl-section-label { font-size: 11px; font-weight: 600; color: var(--text2); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.85rem; }
+  .timeline { display: flex; flex-direction: column; }
+  .tl-item { display: flex; gap: 12px; }
+  .tl-line-col { display: flex; flex-direction: column; align-items: center; width: 18px; flex-shrink: 0; }
+  .tl-dot { width: 11px; height: 11px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+  .tl-dot.done { background: var(--blue); }
+  .tl-dot.now { background: var(--blue); box-shadow: 0 0 0 3px var(--blue-mid); }
+  .tl-dot.future { background: var(--border2); }
+  .tl-connector { width: 1.5px; flex: 1; background: var(--border); min-height: 16px; margin-top: 3px; }
+  .tl-body { flex: 1; padding-bottom: 14px; }
+  .tl-event { font-size: 13px; font-weight: 500; }
+  .tl-event.past { color: var(--text); }
+  .tl-event.future { color: var(--text3); }
+  .tl-meta { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  /* Add form */
+  .add-panel { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-top: 10px; }
+  .add-title { font-size: 15px; font-weight: 600; margin-bottom: 1rem; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .fp-row { margin-bottom: 0.8rem; }
+  .fp-label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+  .fp-row input, .fp-row select { width: 100%; padding: 8px 10px; font-size: 13px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface); color: var(--text); outline: none; }
+  .fp-row input:focus, .fp-row select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(24,95,165,0.1); }
+  .form-actions { display: flex; gap: 8px; margin-top: 0.5rem; }
+  .btn-primary { padding: 8px 18px; font-size: 13px; font-weight: 500; background: var(--blue); color: #fff; border: none; border-radius: var(--radius); cursor: pointer; }
+  .btn-primary:hover { background: var(--blue-dark); }
+  .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-cancel { padding: 8px 14px; font-size: 13px; background: transparent; color: var(--text2); border: 0.5px solid var(--border2); border-radius: var(--radius); cursor: pointer; }
+
+
+
+
+  /* Admin panel */
+  .admin-badge { font-size: 10px; font-weight: 700; background: #7C3AED; color: #fff; padding: 2px 7px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+  .users-grid { display: flex; flex-direction: column; gap: 8px; }
+  .user-row-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 0.9rem 1.1rem; display: flex; align-items: center; gap: 12px; }
+  .user-avatar-lg { width: 38px; height: 38px; border-radius: 50%; background: #EDE9FE; color: #7C3AED; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0; }
+  .user-info { flex: 1; min-width: 0; }
+  .user-email { font-size: 13px; font-weight: 500; color: var(--text); }
+  .user-joined { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .role-badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px; }
+  .role-badge.admin { background: #EDE9FE; color: #7C3AED; }
+  .role-badge.user { background: var(--surface2); color: var(--text2); }
+  .role-select { font-size: 12px; padding: 5px 10px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
+  .admin-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-bottom: 1.25rem; }
+  .admin-stat { background: #EDE9FE; border-radius: var(--radius); padding: 0.9rem 1rem; }
+  .admin-stat .stat-label { color: #7C3AED; }
+  .admin-stat .stat-value { color: #5B21B6; }
+
+  /* Tasoko sync */
+  .sync-bar { display: flex; align-items: center; justify-content: space-between; background: var(--blue-light); border: 0.5px solid var(--blue-mid); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 1rem; font-size: 13px; color: var(--blue-dark); }
+  .sync-bar.error { background: var(--red-light); border-color: #F09595; color: var(--red); }
+  .sync-bar.success { background: var(--green-light); border-color: #a3c87a; color: var(--green); }
+  .btn-sync { display: flex; align-items: center; gap: 5px; padding: 5px 12px; font-size: 12px; font-weight: 500; background: var(--blue); color: #fff; border: none; border-radius: var(--radius); cursor: pointer; flex-shrink: 0; }
+  .btn-sync:hover { background: var(--blue-dark); }
+  .btn-sync:disabled { opacity: 0.6; cursor: not-allowed; }
+  .btn-sync.spinning i { animation: spin 0.7s linear infinite; display: inline-block; }
+  @keyframes syncpulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 5px; animation: syncpulse 2s infinite; }
+
+  /* Nav tabs */
+  .nav-tabs { display: flex; gap: 4px; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+  .nav-tab { padding: 8px 16px; font-size: 13px; font-weight: 500; color: var(--text2); background: none; border: none; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .nav-tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+  .nav-tab:hover:not(.active) { color: var(--text); }
+
+  /* Customers table */
+  .customers-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+  .btn-import { display: flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 13px; font-weight: 500; background: var(--surface); color: var(--text2); border: 0.5px solid var(--border2); border-radius: var(--radius); cursor: pointer; }
+  .btn-import:hover { background: var(--surface2); }
+  .customers-table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface2); }
+  tbody td { padding: 10px 12px; border-bottom: 0.5px solid var(--border); color: var(--text); vertical-align: middle; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody tr:last-child td { border-bottom: none; }
+  .table-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .import-progress { font-size: 13px; color: var(--text2); padding: 10px 12px; background: var(--blue-light); border-radius: var(--radius); margin-bottom: 1rem; display: none; }
+  .import-progress.visible { display: block; }
+
+  .loading-screen { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 600px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .topbar { flex-wrap: wrap; }
+    .search-wrap { order: 3; width: 100%; }
+    .form-grid { grid-template-columns: 1fr; }
+    .user-name { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loadingScreen" class="loading-screen"><div class="spinner"></div></div>
+
+<!-- Login -->
+<div class="auth-screen" id="loginScreen">
+  <div class="auth-card">
+    <div class="auth-logo"><i class="ti ti-packages"></i> Supershipperja</div>
+    <div class="auth-heading">Welcome back</div>
+    <div class="auth-sub">Sign in to your account to continue</div>
+    <div class="auth-error" id="loginError"></div>
+    <div class="form-row"><label class="form-label">Email address</label><input class="form-input" type="email" id="loginEmail" placeholder="you@company.com" autocomplete="email"></div>
+    <div class="form-row"><label class="form-label">Password</label>
+      <div class="input-wrap"><input class="form-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password"><button class="eye-btn" onclick="togglePw('loginPassword',this)"><i class="ti ti-eye"></i></button></div>
+    </div>
+    <div class="auth-row"><label class="remember"><input type="checkbox"> Remember me</label><button class="forgot" onclick="showForgot()">Forgot password?</button></div>
+    <button class="btn-full" id="loginBtn" onclick="doLogin()">Sign in</button>
+    <div class="auth-switch">Don't have an account? <button onclick="showSignup()">Sign up</button></div>
+  </div>
+</div>
+
+<!-- Signup -->
+<div class="auth-screen" id="signupScreen">
+  <div class="auth-card">
+    <div class="auth-logo"><i class="ti ti-packages"></i> Supershipperja</div>
+    <div class="auth-heading">Create an account</div>
+    <div class="auth-sub">Start tracking your shipments today</div>
+    <div class="auth-error" id="signupError"></div>
+    <div class="form-row"><label class="form-label">Full name</label><input class="form-input" type="text" id="signupName" placeholder="Jane Smith"></div>
+    <div class="form-row"><label class="form-label">Email address</label><input class="form-input" type="email" id="signupEmail" placeholder="you@company.com"></div>
+    <div class="form-row"><label class="form-label">Password</label>
+      <div class="input-wrap"><input class="form-input" type="password" id="signupPassword" placeholder="Min. 8 characters"><button class="eye-btn" onclick="togglePw('signupPassword',this)"><i class="ti ti-eye"></i></button></div>
+    </div>
+    <div class="form-row" style="margin-bottom:1.25rem"><label class="form-label">Confirm password</label>
+      <div class="input-wrap"><input class="form-input" type="password" id="signupConfirm" placeholder="Repeat password"><button class="eye-btn" onclick="togglePw('signupConfirm',this)"><i class="ti ti-eye"></i></button></div>
+    </div>
+    <button class="btn-full" id="signupBtn" onclick="doSignup()">Create account</button>
+    <div class="auth-switch">Already have an account? <button onclick="showLogin()">Sign in</button></div>
+  </div>
+</div>
+
+<!-- Forgot password -->
+<div class="auth-screen" id="forgotScreen">
+  <div class="auth-card">
+    <div class="auth-logo"><i class="ti ti-packages"></i> Supershipperja</div>
+    <div class="auth-heading">Reset your password</div>
+    <div class="auth-sub">We'll email you a link to reset it</div>
+    <div class="auth-error" id="forgotError"></div>
+    <div class="auth-success" id="forgotSuccess"><i class="ti ti-circle-check" style="vertical-align:-2px;margin-right:5px"></i>Reset link sent — check your inbox!</div>
+    <div id="forgotForm">
+      <div class="form-row" style="margin-bottom:1.25rem"><label class="form-label">Email address</label><input class="form-input" type="email" id="forgotEmail" placeholder="you@company.com"></div>
+      <button class="btn-full" id="forgotBtn" onclick="doForgot()">Send reset link</button>
+    </div>
+    <div class="auth-switch"><button onclick="showLogin()"><i class="ti ti-arrow-left" style="font-size:12px;vertical-align:-1px"></i> Back to sign in</button></div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div class="app" id="mainApp">
+  <div class="topbar">
+    <div class="logo"><i class="ti ti-packages"></i> Supershipperja</div>
+    <div class="search-wrap"><i class="ti ti-search"></i><input type="text" id="searchInput" placeholder="Search tracking #, customer, destination…" oninput="render()"></div>
+    <div class="user-chip" id="userChip"></div>
+    <button class="btn-export" onclick="exportCSV()"><i class="ti ti-download"></i> Export CSV</button>
+    <button class="btn-add" onclick="toggleAdd()"><i class="ti ti-plus"></i> Add shipment</button>
+  </div>
+  <!-- Tasoko Sync Bar -->
+  <div id="syncBar" class="sync-bar" style="display:none">
+    <div><span class="live-dot"></span><span id="syncMsg">Connected to Tasoko — last synced just now</span></div>
+    <button class="btn-sync" id="syncBtn" onclick="syncTasoko()"><i class="ti ti-refresh"></i> Sync now</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Total shipments</div><div class="stat-value" id="s-total">0</div><div class="stat-sub">all time</div></div>
+    <div class="stat"><div class="stat-label">In transit</div><div class="stat-value" id="s-transit">0</div><div class="stat-sub">on the way</div></div>
+    <div class="stat"><div class="stat-label">Delivered</div><div class="stat-value" id="s-delivered">0</div><div class="stat-sub">completed</div></div>
+    <div class="stat"><div class="stat-label">Needs attention</div><div class="stat-value" id="s-alert">0</div><div class="stat-sub">delayed or pending</div></div>
+  </div>
+  <div class="section-head">
+    <div class="section-title">Shipments</div>
+    <div class="filters">
+      <button class="pill active" onclick="setFilter('all',this)">All</button>
+      <button class="pill" onclick="setFilter('in-transit',this)">In transit</button>
+      <button class="pill" onclick="setFilter('pending',this)">Pending</button>
+      <button class="pill" onclick="setFilter('delivered',this)">Delivered</button>
+      <button class="pill" onclick="setFilter('delayed',this)">Delayed</button>
+    </div>
+  </div>
+
+  <!-- Nav tabs -->
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('shipments')"><i class="ti ti-packages" style="font-size:14px;vertical-align:-2px;margin-right:4px"></i> Shipments</button>
+    <button class="nav-tab" onclick="switchTab('customers')"><i class="ti ti-users" style="font-size:14px;vertical-align:-2px;margin-right:4px"></i> Customers</button>
+    <button class="nav-tab" id="adminTab" style="display:none" onclick="switchTab('admin')"><i class="ti ti-shield" style="font-size:14px;vertical-align:-2px;margin-right:4px"></i> Admin <span class="admin-badge">ADMIN</span></button>
+  </div>
+
+  <!-- Customers section -->
+  <div id="customersSection" style="display:none">
+    <div class="customers-header">
+      <div style="font-size:14px;font-weight:500">Customer list</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn-import" onclick="document.getElementById('xlsxInput').click()">
+          <i class="ti ti-file-spreadsheet"></i> Import from Excel
+        </button>
+        <input type="file" id="xlsxInput" accept=".xlsx,.xls" style="display:none" onchange="importXLSX(this)">
+        <button class="btn-export" onclick="exportCustomersCSV()"><i class="ti ti-download"></i> Export CSV</button>
+      </div>
+    </div>
+    <div class="import-progress" id="importProgress"></div>
+    <div class="table-card">
+      <div class="customers-table-wrap">
+        <table id="customersTable">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>User Code</th>
+              <th>Branch</th>
+              <th>Courier</th>
+              <th>Customer ID</th>
+              <th>Added</th>
+            </tr>
+          </thead>
+          <tbody id="customersBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--text3);padding:2rem"><i class="ti ti-users" style="font-size:24px;display:block;margin-bottom:8px"></i>No customers yet — import your Excel file</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="shipmentsSection">
+  <div class="shipments" id="shipList"></div>
+  <div id="detailPanel"></div>
+  <div id="addPanel"></div>
+  
+  <!-- Admin Section -->
+  <div id="adminSection" style="display:none">
+    <div class="admin-stats">
+      <div class="admin-stat"><div class="stat-label">Total users</div><div class="stat-value" id="a-users">—</div></div>
+      <div class="admin-stat"><div class="stat-label">Total shipments</div><div class="stat-value" id="a-shipments">—</div></div>
+      <div class="admin-stat"><div class="stat-label">Total customers</div><div class="stat-value" id="a-customers">—</div></div>
+    </div>
+    <div style="font-size:14px;font-weight:500;margin-bottom:0.75rem">All users</div>
+    <div class="users-grid" id="usersGrid"><div class="empty"><i class="ti ti-loader" style="font-size:28px;display:block;margin-bottom:8px"></i>Loading users…</div></div>
+  </div>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://oaoprjrxepdryjjchznp.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9hb3ByanJ4ZXBkcnlqamNoem5wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjI5MTYsImV4cCI6MjA5ODIzODkxNn0.lCRl3z5d4WZ1umqE54n0gEMSfIKtP3z5nzopV7SGmMc';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let shipments = [];
+let filter = 'all';
+let selected = null;
+let addOpen = false;
+const icons = {'in-transit':'ti-truck','delivered':'ti-circle-check','pending':'ti-clock','delayed':'ti-alert-triangle'};
+const labels = {'in-transit':'In transit','delivered':'Delivered','pending':'Pending','delayed':'Delayed'};
+
+// ── Auth helpers ──────────────────────────────────────────
+function showLogin()  { setScreen('loginScreen'); }
+function showSignup() { setScreen('signupScreen'); }
+function showForgot() { setScreen('forgotScreen'); }
+
+function setScreen(id) {
+  document.getElementById('loadingScreen').style.display = 'none';
+  document.querySelectorAll('.auth-screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('mainApp').style.display = 'none';
+  const sb2 = document.getElementById('syncBar'); if(sb2) sb2.style.display='none';
+  const el = document.getElementById(id);
+  if (el) el.classList.add('active');
+}
+
+function showApp(user) {
+  document.getElementById('loadingScreen').style.display = 'none';
+  document.querySelectorAll('.auth-screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('mainApp').style.display = 'block';
+  const email = user.email || '';
+  const meta = user.user_metadata || {};
+  const name = meta.full_name || email.split('@')[0];
+  const initials = name.split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
+  document.getElementById('userChip').innerHTML =
+    `<div class="avatar">${initials}</div><span class="user-name">${name}</span>
+     <button class="logout-btn" onclick="doLogout()"><i class="ti ti-logout" style="font-size:12px;vertical-align:-1px"></i> Sign out</button>`;
+  loadShipments();
+  startAutoSync();
+  checkAdminRole();
+}
+
+function setErr(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.toggle('visible', !!msg);
+}
+
+function togglePw(id, btn) {
+  const inp = document.getElementById(id);
+  const show = inp.type === 'text';
+  inp.type = show ? 'password' : 'text';
+  btn.innerHTML = show ? '<i class="ti ti-eye"></i>' : '<i class="ti ti-eye-off"></i>';
+}
+
+async function doLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pw    = document.getElementById('loginPassword').value;
+  const btn   = document.getElementById('loginBtn');
+  setErr('loginError', '');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  btn.disabled = false; btn.textContent = 'Sign in';
+  if (error) setErr('loginError', error.message);
+}
+
+async function doSignup() {
+  const name  = document.getElementById('signupName').value.trim();
+  const email = document.getElementById('signupEmail').value.trim();
+  const pw    = document.getElementById('signupPassword').value;
+  const pw2   = document.getElementById('signupConfirm').value;
+  const btn   = document.getElementById('signupBtn');
+  setErr('signupError', '');
+  if (!name || !email || !pw) return setErr('signupError', 'Please fill in all fields.');
+  if (pw.length < 8) return setErr('signupError', 'Password must be at least 8 characters.');
+  if (pw !== pw2)    return setErr('signupError', 'Passwords do not match.');
+  btn.disabled = true; btn.textContent = 'Creating account…';
+  const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { full_name: name }, emailRedirectTo: 'https://supershipperja.netlify.app' } });
+  btn.disabled = false; btn.textContent = 'Create account';
+  if (error) setErr('signupError', error.message);
+  else setErr('signupError', ''), setScreen('loginScreen'),
+    document.getElementById('loginError').textContent = '✓ Account created — please sign in.',
+    document.getElementById('loginError').classList.add('visible'),
+    document.getElementById('loginError').style.background = 'var(--green-light)',
+    document.getElementById('loginError').style.color = 'var(--green)';
+}
+
+async function doForgot() {
+  const email = document.getElementById('forgotEmail').value.trim();
+  const btn   = document.getElementById('forgotBtn');
+  setErr('forgotError', '');
+  if (!email) return setErr('forgotError', 'Please enter your email.');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://supershipperja.netlify.app' });
+  btn.disabled = false; btn.textContent = 'Send reset link';
+  if (error) setErr('forgotError', error.message);
+  else {
+    document.getElementById('forgotForm').style.display = 'none';
+    document.getElementById('forgotSuccess').classList.add('visible');
+  }
+}
+
+async function doLogout() {
+  stopAutoSync();
+  await sb.auth.signOut();
+  shipments = [];
+  selected = null;
+  addOpen = false;
+  showLogin();
+}
+
+// ── Shipments ─────────────────────────────────────────────
+async function loadShipments() {
+  document.getElementById('shipList').innerHTML = '<div class="empty"><div class="spinner" style="margin:0 auto"></div></div>';
+  const { data, error } = await sb.from('shipments').select('*').order('created_at', { ascending: false });
+  if (error) { document.getElementById('shipList').innerHTML = `<div class="empty"><i class="ti ti-alert-triangle"></i>${error.message}</div>`; return; }
+  shipments = data || [];
+  render();
+}
+
+function updateStats() {
+  document.getElementById('s-total').textContent     = shipments.length;
+  document.getElementById('s-transit').textContent   = shipments.filter(s=>s.status==='in-transit').length;
+  document.getElementById('s-delivered').textContent = shipments.filter(s=>s.status==='delivered').length;
+  document.getElementById('s-alert').textContent     = shipments.filter(s=>s.status==='delayed'||s.status==='pending').length;
+}
+
+function render() {
+  const q    = (document.getElementById('searchInput')||{}).value?.toLowerCase() || '';
+  const list = shipments.filter(s => {
+    const ok = filter==='all' || s.status===filter;
+    const mq = !q || (s.tracking||'').toLowerCase().includes(q)
+                  || (s.destination||'').toLowerCase().includes(q)
+                  || (s.customer||'').toLowerCase().includes(q);
+    return ok && mq;
+  });
+  const el = document.getElementById('shipList');
+  if (!list.length) { el.innerHTML = '<div class="empty"><i class="ti ti-package"></i>No shipments found</div>'; updateStats(); return; }
+  el.innerHTML = list.map(s=>`
+    <div class="ship-card${selected===s.id?' selected':''}" onclick="selectShip('${s.id}')">
+      <div class="ship-row">
+        <div class="ship-icon ${s.status}"><i class="ti ${icons[s.status]||'ti-package'}"></i></div>
+        <div class="ship-meta">
+          <div class="ship-name">${s.customer}</div>
+          <div class="ship-sub"><i class="ti ti-map-pin" style="font-size:12px;vertical-align:-1px"></i> ${s.destination}&nbsp;·&nbsp;<span class="mono">${s.tracking}</span></div>
+        </div>
+        <div class="ship-right">
+          <span class="badge ${s.status}">${labels[s.status]||s.status}</span>
+          <span class="ship-eta">ETA ${s.eta||'TBD'}</span>
+        </div>
+      </div>
+    </div>`).join('');
+  updateStats();
+}
+
+function selectShip(id) {
+  selected = selected===id ? null : id;
+  addOpen = false;
+  document.getElementById('addPanel').innerHTML = '';
+  render();
+  renderDetail();
+}
+
+function renderDetail() {
+  const p = document.getElementById('detailPanel');
+  if (!selected) { p.innerHTML=''; return; }
+  const s = shipments.find(x=>x.id===selected);
+  if (!s) { p.innerHTML=''; return; }
+  const created = new Date(s.created_at).toLocaleString();
+  p.innerHTML = `<div class="detail-panel">
+    <div class="detail-header">
+      <div><div class="detail-name">${s.customer}</div><div class="detail-tracking">${s.tracking}</div></div>
+      <button class="close-btn" onclick="selectShip('${s.id}')"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="tl-section-label">Tracking timeline</div>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-line-col"><div class="tl-dot done"></div><div class="tl-connector"></div></div>
+        <div class="tl-body"><div class="tl-event past">Order created</div><div class="tl-meta">${created} · <i class="ti ti-map-pin" style="font-size:11px;vertical-align:-1px"></i> Origin</div></div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-line-col"><div class="tl-dot ${s.status==='pending'?'future':'now'}"></div><div class="tl-connector"></div></div>
+        <div class="tl-body"><div class="tl-event ${s.status==='pending'?'future':'past'}">${s.status==='pending'?'Awaiting pickup':'In transit'}</div><div class="tl-meta">${s.carrier} · <i class="ti ti-map-pin" style="font-size:11px;vertical-align:-1px"></i> ${s.destination}</div></div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-line-col"><div class="tl-dot ${s.status==='delivered'?'done':'future'}"></div></div>
+        <div class="tl-body"><div class="tl-event ${s.status==='delivered'?'past':'future'}">Delivered</div><div class="tl-meta">Est. ${s.eta||'TBD'} · <i class="ti ti-map-pin" style="font-size:11px;vertical-align:-1px"></i> ${s.destination}</div></div>
+      </div>
+    </div>
+    <div class="detail-grid">
+      <div class="info-cell"><div class="info-label">Carrier</div><div class="info-value">${s.carrier}</div></div>
+      <div class="info-cell"><div class="info-label">Weight</div><div class="info-value">${s.weight||'—'}</div></div>
+      <div class="info-cell"><div class="info-label">Destination</div><div class="info-value">${s.destination}</div></div>
+      <div class="info-cell"><div class="info-label">Est. delivery</div><div class="info-value">${s.eta||'TBD'}</div></div>
+    </div>
+    <div style="margin-top:1rem;display:flex;gap:8px">
+      <select onchange="updateStatus('${s.id}',this.value)" style="font-size:13px;padding:6px 10px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--text);cursor:pointer">
+        <option value="">Change status…</option>
+        <option value="pending">Pending</option>
+        <option value="in-transit">In transit</option>
+        <option value="delivered">Delivered</option>
+        <option value="delayed">Delayed</option>
+      </select>
+      <button onclick="deleteShip('${s.id}')" style="font-size:13px;padding:6px 12px;border:0.5px solid var(--red-light);border-radius:var(--radius);background:var(--red-light);color:var(--red);cursor:pointer"><i class="ti ti-trash" style="font-size:13px;vertical-align:-1px"></i> Delete</button>
+    </div>
+  </div>`;
+}
+
+async function updateStatus(id, status) {
+  if (!status) return;
+  const { error } = await sb.from('shipments').update({ status }).eq('id', id);
+  if (error) { alert(error.message); return; }
+  const s = shipments.find(x=>x.id===id);
+  if (s) s.status = status;
+  render();
+  renderDetail();
+}
+
+async function deleteShip(id) {
+  if (!confirm('Delete this shipment?')) return;
+  const { error } = await sb.from('shipments').delete().eq('id', id);
+  if (error) { alert(error.message); return; }
+  shipments = shipments.filter(x=>x.id!==id);
+  selected = null;
+  document.getElementById('detailPanel').innerHTML = '';
+  render();
+}
+
+function setFilter(f, el) {
+  filter = f;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  render();
+}
+
+function toggleAdd() {
+  addOpen = !addOpen;
+  selected = null;
+  document.getElementById('detailPanel').innerHTML = '';
+  render();
+  const p = document.getElementById('addPanel');
+  if (!addOpen) { p.innerHTML=''; return; }
+  // load customers for picker
+  sb.from('customers').select('id,first_name,last_name').order('first_name').then(({data}) => {
+    const picker = document.getElementById('customerPicker');
+    if (picker && data) {
+      data.forEach(c => { const o = document.createElement('option'); o.value = c.first_name+' '+c.last_name; o.textContent = c.first_name+' '+c.last_name; picker.appendChild(o); });
+    }
+  });
+  p.innerHTML = `<div class="add-panel">
+    <div class="add-title">Add shipment</div>
+    <div class="form-grid">
+      <div class="fp-row"><label class="fp-label">Tracking number</label><input id="nt" type="text" placeholder="e.g. UPS-1234-AB5"></div>
+      <div class="fp-row"><label class="fp-label">Carrier</label><select id="nc"><option>UPS</option><option>FedEx</option><option>DHL</option><option>USPS</option><option>Other</option></select></div>
+      <div class="fp-row"><label class="fp-label">Customer / recipient</label>
+        <div style="display:flex;gap:6px">
+          <input id="ncust" type="text" placeholder="Type name or pick below" style="flex:1;padding:8px 10px;font-size:13px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--text);outline:none">
+          <select onchange="pickCustomer(this)" style="font-size:13px;padding:8px 10px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--surface);color:var(--text);cursor:pointer" id="customerPicker">
+            <option value="">Pick…</option>
+          </select>
+        </div>
+      </div>
+      <div class="fp-row"><label class="fp-label">Destination</label><input id="nd" type="text" placeholder="City, Country"></div>
+      <div class="fp-row"><label class="fp-label">Weight (kg)</label><input id="nw" type="text" placeholder="0.0"></div>
+      <div class="fp-row"><label class="fp-label">Est. delivery</label><input id="ne" type="text" placeholder="e.g. Jul 20"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" id="addBtn" onclick="addShip()">Add shipment</button>
+      <button class="btn-cancel" onclick="toggleAdd()">Cancel</button>
+    </div>
+  </div>`;
+}
+
+async function addShip() {
+  const tracking = document.getElementById('nt').value.trim();
+  const carrier  = document.getElementById('nc').value;
+  const customer = document.getElementById('ncust').value.trim();
+  const dest     = document.getElementById('nd').value.trim();
+  const weight   = document.getElementById('nw').value.trim();
+  const eta      = document.getElementById('ne').value.trim();
+  if (!tracking||!customer||!dest) { alert('Tracking number, customer, and destination are required.'); return; }
+  const btn = document.getElementById('addBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const { data: { user } } = await sb.auth.getUser();
+  const { data, error } = await sb.from('shipments').insert([{
+    user_id: user.id, tracking, carrier, customer, destination: dest,
+    weight: weight ? weight+' kg' : null, status: 'pending', eta: eta||null
+  }]).select().single();
+  btn.disabled = false; btn.textContent = 'Add shipment';
+  if (error) { alert(error.message); return; }
+  shipments.unshift(data);
+  addOpen = false;
+  selected = data.id;
+  document.getElementById('addPanel').innerHTML = '';
+  render();
+  renderDetail();
+}
+
+function exportCSV() {
+  if (!shipments.length) { alert('No shipments to export.'); return; }
+  const cols = ['tracking','carrier','customer','destination','weight','status','eta','created_at'];
+  const headers = ['Tracking #','Carrier','Customer','Destination','Weight','Status','Est. Delivery','Created At'];
+  const rows = shipments.map(s => cols.map(c => {
+    const val = s[c] || '';
+    return '"' + String(val).replace(/"/g, '""') + '"';
+  }).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'supershipperja-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+
+// ── Tab switching ─────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  const tabs = ['shipments','customers','admin'];
+  const idx = tabs.indexOf(tab);
+  const allTabs = document.querySelectorAll('.nav-tab');
+  if (allTabs[idx]) allTabs[idx].classList.add('active');
+  document.getElementById('shipmentsSection').style.display = tab==='shipments' ? 'block' : 'none';
+  document.getElementById('customersSection').style.display = tab==='customers' ? 'block' : 'none';
+  document.getElementById('adminSection').style.display = tab==='admin' ? 'block' : 'none';
+  if (tab==='customers') loadCustomers();
+  if (tab==='admin') loadAdminPanel();
+}
+
+// ── Customers ─────────────────────────────────────────────
+let customers = [];
+
+async function loadCustomers() {
+  const body = document.getElementById('customersBody');
+  body.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:1.5rem;color:var(--text3)"><div class="spinner" style="margin:0 auto"></div></td></tr>';
+  const { data, error } = await sb.from('customers').select('*').order('created_at', { ascending: false });
+  if (error) { body.innerHTML = `<tr><td colspan="6" style="color:var(--red);padding:1rem">${error.message}</td></tr>`; return; }
+  customers = data || [];
+  renderCustomers();
+}
+
+function renderCustomers() {
+  const body = document.getElementById('customersBody');
+  if (!customers.length) {
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:2rem"><i class="ti ti-users" style="font-size:24px;display:block;margin-bottom:8px"></i>No customers yet — import your Excel file</td></tr>';
+    return;
+  }
+  body.innerHTML = customers.map(c => `<tr>
+    <td><strong>${c.first_name} ${c.last_name}</strong></td>
+    <td><span class="mono">${c.user_code||'—'}</span></td>
+    <td>${c.branch||'—'}</td>
+    <td>${c.courier_name||'—'}</td>
+    <td><span class="mono" style="font-size:11px">${c.courier_customer_id||'—'}</span></td>
+    <td style="color:var(--text3)">${new Date(c.created_at).toLocaleDateString()}</td>
+  </tr>`).join('');
+}
+
+async function importXLSX(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const prog = document.getElementById('importProgress');
+  prog.textContent = 'Reading file…';
+  prog.classList.add('visible');
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+      // Skip header/instruction rows — only rows with firstName filled
+      const valid = rows.filter(r => r.firstName && r.firstName !== 'REQUIRED' && r.firstName !== '');
+      if (!valid.length) { prog.textContent = '⚠ No valid rows found. Make sure firstName, lastName, userCode and branch are filled.'; return; }
+
+      prog.textContent = `Importing ${valid.length} customers…`;
+      const { data: { user } } = await sb.auth.getUser();
+
+      const records = valid.map(r => ({
+        user_id: user.id,
+        courier_customer_id: String(r.courierCustomerID||''),
+        courier_id: String(r.courierID||''),
+        courier_name: String(r.courierName||''),
+        user_code: String(r.userCode||''),
+        first_name: String(r.firstName||''),
+        last_name: String(r.lastName||''),
+        branch: String(r.branch||''),
+        customer_service_type_id: String(r.customerServiceTypeID||''),
+        customer_level_instructions: String(r.customerLevelInstructions||''),
+        courier_service_type_id: String(r.courierServiceTypeID||''),
+        courier_level_instructions: String(r.courierLevelInstructions||''),
+      }));
+
+      const { error } = await sb.from('customers').insert(records);
+      if (error) { prog.textContent = '✗ Error: ' + error.message; return; }
+
+      prog.textContent = `✓ Successfully imported ${records.length} customers!`;
+      setTimeout(() => prog.classList.remove('visible'), 4000);
+      input.value = '';
+      loadCustomers();
+    } catch(err) {
+      prog.textContent = '✗ Failed to read file: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function pickCustomer(sel) {
+  const val = sel.value;
+  if (val) document.getElementById('ncust').value = val;
+  sel.value = '';
+}
+
+function exportCustomersCSV() {
+  if (!customers.length) { alert('No customers to export.'); return; }
+  const cols = ['courier_customer_id','courier_id','courier_name','user_code','first_name','last_name','branch','customer_service_type_id','customer_level_instructions','courier_service_type_id','courier_level_instructions'];
+  const headers = ['Courier Customer ID','Courier ID','Courier Name','User Code','First Name','Last Name','Branch','Customer Service Type ID','Customer Level Instructions','Courier Service Type ID','Courier Level Instructions'];
+  const rows = customers.map(c => cols.map(k => '"' + String(c[k]||'').replace(/"/g,'""') + '"').join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'supershipperja-customers-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+
+
+// ── Admin ─────────────────────────────────────────────────
+let isAdmin = false;
+
+async function checkAdminRole() {
+  try {
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) return;
+    const { data, error } = await sb.from('user_roles').select('role').eq('user_id', user.id).maybeSingle();
+    console.log('Role check:', data, error);
+    isAdmin = data?.role === 'admin';
+    const adminTab = document.getElementById('adminTab');
+    if (adminTab) adminTab.style.display = isAdmin ? 'block' : 'none';
+    if (isAdmin) {
+      // Also show admin badge on avatar
+      const chip = document.getElementById('userChip');
+      if (chip) {
+        const badge = document.createElement('span');
+        badge.className = 'admin-badge';
+        badge.textContent = 'ADMIN';
+        chip.appendChild(badge);
+      }
+    }
+  } catch(e) {
+    console.error('Admin check error:', e);
+  }
+}
+
+async function loadAdminPanel() {
+  // Load all users via auth (admin only via service role isn't available client-side)
+  // Instead load all shipments + customers counts
+  const { count: shipCount } = await sb.from('shipments').select('*', { count: 'exact', head: true });
+  const { count: custCount } = await sb.from('customers').select('*', { count: 'exact', head: true });
+
+  document.getElementById('a-shipments').textContent = shipCount || 0;
+  document.getElementById('a-customers').textContent = custCount || 0;
+
+  // Load all user_roles
+  const { data: roles } = await sb.from('user_roles').select('*');
+  const grid = document.getElementById('usersGrid');
+
+  if (!roles || !roles.length) {
+    grid.innerHTML = '<div class="empty"><i class="ti ti-users" style="font-size:28px;display:block;margin-bottom:8px"></i>No users with assigned roles yet</div>';
+    document.getElementById('a-users').textContent = 0;
+    return;
+  }
+
+  document.getElementById('a-users').textContent = roles.length;
+
+  grid.innerHTML = roles.map(r => {
+    const initials = r.user_id.slice(0,2).toUpperCase();
+    return `<div class="user-row-card">
+      <div class="user-avatar-lg">${initials}</div>
+      <div class="user-info">
+        <div class="user-email"><span class="mono">${r.user_id}</span></div>
+        <div class="user-joined">Joined ${new Date(r.created_at).toLocaleDateString()}</div>
+      </div>
+      <span class="role-badge ${r.role}">${r.role}</span>
+      <select class="role-select" onchange="updateRole('${r.user_id}', this.value)">
+        <option value="">Change role…</option>
+        <option value="admin">Admin</option>
+        <option value="user">User</option>
+      </select>
+    </div>`;
+  }).join('');
+}
+
+async function updateRole(userId, role) {
+  if (!role) return;
+  const { error } = await sb.from('user_roles')
+    .upsert({ user_id: userId, role }, { onConflict: 'user_id' });
+  if (error) { alert(error.message); return; }
+  loadAdminPanel();
+}
+
+// ── Tasoko Warehouse Sync ─────────────────────────────────
+const TASOKO_URL = 'https://oaoprjrxepdryjjchznp.supabase.co/functions/v1/tasoko-sync';
+const TASOKO_TOKEN = 'd24f26ac-6d2b-486e-b211-0f4d7450b79a';
+let syncInterval = null;
+let lastSyncTime = null;
+
+function setSyncBar(state, msg) {
+  const bar = document.getElementById('syncBar');
+  const msgEl = document.getElementById('syncMsg');
+  bar.style.display = 'flex';
+  bar.className = 'sync-bar' + (state === 'error' ? ' error' : state === 'success' ? ' success' : '');
+  msgEl.innerHTML = (state === 'live' ? '<span class="live-dot"></span>' : '') + msg;
+}
+
+async function syncTasoko() {
+  const btn = document.getElementById('syncBtn');
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  btn.innerHTML = '<i class="ti ti-refresh"></i> Syncing…';
+  setSyncBar('', 'Syncing with Tasoko…');
+
+  try {
+    const res = await fetch(TASOKO_URL, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9hb3ByanJ4ZXBkcnlqamNoem5wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjI5MTYsImV4cCI6MjA5ODIzODkxNn0.lCRl3z5d4WZ1umqE54n0gEMSfIKtP3z5nzopV7SGmMc',
+        'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9hb3ByanJ4ZXBkcnlqamNoem5wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjI5MTYsImV4cCI6MjA5ODIzODkxNn0.lCRl3z5d4WZ1umqE54n0gEMSfIKtP3z5nzopV7SGmMc'
+      }
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Edge Function error ${res.status}: ${errText}`);
+    }
+
+    const raw = await res.json();
+    if (raw.error) throw new Error('Tasoko error: ' + raw.error);
+
+    // Handle both single object and array
+    const packages = Array.isArray(raw) ? raw : [raw];
+    let imported = 0;
+    let updated = 0;
+
+    const { data: { user } } = await sb.auth.getUser();
+
+    for (const pkg of packages) {
+      const tracking = pkg.TrackingNumber || pkg.trackingNumber || pkg.tracking_number || '';
+      const firstName = pkg.FirstName || pkg.firstName || '';
+      const lastName  = pkg.LastName  || pkg.lastName  || '';
+      const userCode  = pkg.UserCode  || pkg.userCode  || '';
+      const branch    = pkg.Branch    || pkg.branch    || '';
+      const status    = pkg.Status    || pkg.status    || 'pending';
+      const customer  = (firstName + ' ' + lastName).trim() || userCode;
+
+      if (!tracking) continue;
+
+      // Check if shipment already exists
+      const existing = shipments.find(s => s.tracking === tracking);
+
+      if (existing) {
+        // Update status if changed
+        const mappedStatus = mapTasokoStatus(status);
+        if (existing.status !== mappedStatus) {
+          await sb.from('shipments').update({ status: mappedStatus }).eq('id', existing.id);
+          existing.status = mappedStatus;
+          updated++;
+        }
+      } else {
+        // Insert new shipment from Tasoko
+        const { data, error } = await sb.from('shipments').insert([{
+          user_id: user.id,
+          tracking,
+          carrier: 'Tasoko',
+          customer,
+          destination: branch || '—',
+          weight: null,
+          status: mapTasokoStatus(status),
+          eta: null
+        }]).select().single();
+
+        if (!error && data) {
+          shipments.unshift(data);
+          imported++;
+        }
+      }
+    }
+
+    lastSyncTime = new Date();
+    const timeStr = lastSyncTime.toLocaleTimeString();
+    const summary = [
+      imported ? imported + ' new' : '',
+      updated ? updated + ' updated' : '',
+    ].filter(Boolean).join(', ');
+
+    setSyncBar('live', `Connected to Tasoko — synced at ${timeStr}${summary ? ' · ' + summary : ''}`);
+    render();
+
+  } catch (err) {
+    setSyncBar('error', '⚠ Tasoko sync failed: ' + err.message);
+  }
+
+  btn.disabled = false;
+  btn.classList.remove('spinning');
+  btn.innerHTML = '<i class="ti ti-refresh"></i> Sync now';
+}
+
+function mapTasokoStatus(s) {
+  if (!s) return 'pending';
+  const lower = s.toLowerCase();
+  if (lower.includes('deliver')) return 'delivered';
+  if (lower.includes('transit') || lower.includes('ship') || lower.includes('dispatch')) return 'in-transit';
+  if (lower.includes('delay') || lower.includes('hold')) return 'delayed';
+  return 'pending';
+}
+
+function startAutoSync() {
+  syncTasoko(); // sync immediately on login
+  syncInterval = setInterval(syncTasoko, 60000); // then every 60s
+}
+
+function stopAutoSync() {
+  if (syncInterval) { clearInterval(syncInterval); syncInterval = null; }
+}
+
+// ── Bootstrap ─────────────────────────────────────────────
+sb.auth.onAuthStateChange((event, session) => {
+  if (session?.user) showApp(session.user);
+  else setScreen('loginScreen');
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (document.getElementById('loginScreen').classList.contains('active'))  doLogin();
+  else if (document.getElementById('signupScreen').classList.contains('active')) doSignup();
+  else if (document.getElementById('forgotScreen').classList.contains('active')) doForgot();
+});
+</script>
+</body>
+</html>
